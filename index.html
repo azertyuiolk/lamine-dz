@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lamine DZ</title>
+<style>
+:root{--bg:#FAF8FD;--ink:#25202E;--field:#fff;--line:#ddd5ec;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#15111F;--ink:#F3EFFA;--field:#211b30;--line:#3a3150}}
+*{box-sizing:border-box;font-family:system-ui,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);text-align:center}
+main{max-width:380px;margin:auto;padding:16px 22px;display:flex;flex-direction:column;gap:12px}
+input{width:100%;padding:13px 16px;font-size:16px;border-radius:14px;border:1px solid var(--line);background:var(--field);color:var(--ink)}
+button{padding:12px;border-radius:14px;border:1px solid var(--line);background:none;color:var(--ink);font-size:16px}
+.main{background:#6D3FC0;border-color:#6D3FC0;color:#fff;font-weight:600}
+nav{display:flex;gap:6px;justify-content:center}
+.logo{width:96px;height:96px;margin:14px auto 0;border-radius:30px;background:#6D3FC0;border:3px solid #D4A847;color:#D4A847;font-size:60px;font-weight:800;line-height:90px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<nav><button data-l="ar">العربية</button><button data-l="fr">Français</button><button data-l="en">English</button></nav>
+<div class="logo">L</div>
+<h1 dir="ltr">Lamine DZ</h1>
+<div id="auth" style="display:contents">
+<input id="user" hidden>
+<input id="mail" type="email" dir="auto" autocomplete="email">
+<input id="pass" type="password" dir="auto">
+<input id="wil" hidden>
+<button class="main" id="go"></button>
+<button id="swap"></button>
+</div>
+<div id="home" hidden>
+<h2 id="hello"></h2>
+<button id="out"></button>
+</div>
+<p id="msg" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient("https://szgfnwgfsqjfoicujxox.supabase.co","sb_publishable_l3ixaCY7-RstV8g_E-8PlA_bFuGwORv");
+const T={
+ar:{user:"اسم المستخدم",mail:"البريد الإلكتروني",pass:"كلمة السر (8 على الأقل)",wil:"الولاية",in:"تسجيل الدخول",up:"إنشاء الحساب",new:"ليس لديك حساب؟ أنشئ حساباً",old:"لديك حساب؟ سجّل الدخول",check:"افتح بريدك واضغط رابط التأكيد، ثم سجّل الدخول.",hi:"مرحباً",out:"خروج",fill:"املأ كل الخانات",wait:"انتظر…",taken:"اسم المستخدم مستعمل."},
+fr:{user:"Nom d’utilisateur",mail:"E-mail",pass:"Mot de passe (8 minimum)",wil:"Wilaya",in:"Se connecter",up:"Créer le compte",new:"Pas de compte ? Créez-en un",old:"Déjà un compte ? Connectez-vous",check:"Ouvrez votre e-mail, confirmez, puis connectez-vous.",hi:"Bienvenue",out:"Se déconnecter",fill:"Remplissez tous les champs",wait:"Patientez…",taken:"Ce nom est déjà pris."},
+en:{user:"Username",mail:"Email",pass:"Password (8 minimum)",wil:"Wilaya",in:"Log in",up:"Create account",new:"No account? Create one",old:"Have an account? Log in",check:"Open your email, confirm, then log in.",hi:"Welcome",out:"Log out",fill:"Fill in all fields",wait:"Please wait…",taken:"That username is taken."}};
+let l="ar",signup=false,me=null;
+const $=id=>document.getElementById(id);
+const say=m=>$("msg").textContent=m;
+function draw(){
+const t=T[l];
+document.documentElement.lang=l;
+document.documentElement.dir=l==="ar"?"rtl":"ltr";
+["user","mail","pass","wil"].forEach(k=>$(k).placeholder=t[k]);
+$("user").hidden=$("wil").hidden=!signup;
+$("go").textContent=signup?t.up:t.in;
+$("swap").textContent=signup?t.old:t.new;
+$("out").textContent=t.out;
+$("auth").style.display=me?"none":"contents";
+$("home").hidden=!me;
+if(me)$("hello").textContent=t.hi+" "+(me.user_metadata.username||"");
+}
+async function profile(u){
+const row={id:u.id,username:u.user_metadata.username||null,wilaya:u.user_metadata.wilaya||null};
+let {error}=await db.from("profiles").insert(row);
+if(error&&error.code==="23505"){
+const {data}=await db.from("profiles").select("id").eq("id",u.id);
+if(data&&data.length)return;
+say(T[l].taken);
+({error}=await db.from("profiles").insert({...row,username:null}));
+}
+if(error)say(error.message);
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{l=b.dataset.l;say("");draw()});
+$("swap").onclick=()=>{signup=!signup;say("");draw()};
+$("go").onclick=async()=>{
+const email=$("mail").value.trim(),password=$("pass").value;
+const username=$("user").value.trim(),wilaya=$("wil").value.trim();
+if(!email||!password||(signup&&(!username||!wilaya)))return say(T[l].fill);
+say(T[l].wait);
+const {data,error}=signup
+?await db.auth.signUp({email,password,options:{data:{username,wilaya},emailRedirectTo:location.href.split("#")[0]}})
+:await db.auth.signInWithPassword({email,password});
+if(error)return say(error.message);
+if(!data.session){signup=false;draw();return say(T[l].check)}
+say("");me=data.user;draw();await profile(me);
+};
+$("out").onclick=async()=>{await db.auth.signOut();me=null;say("");draw()};
+db.auth.getSession().then(({data})=>{if(data.session){me=data.session.user;draw();profile(me)}});
+draw();
+</script>
+</body>
+</html>
